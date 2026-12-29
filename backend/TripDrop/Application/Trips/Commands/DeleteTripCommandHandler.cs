@@ -16,19 +16,17 @@ namespace TripDrop.Application.Trips.Commands
 
         public async Task<Unit> Handle(DeleteTripCommand request, CancellationToken cancellationToken)
         {
-            var trip = await _repository.GetByIdAsync(request.TripId, cancellationToken);
+            var trip = TripAccessGuard.EnsureFound(
+                await _repository.GetByIdAsync(request.TripId, cancellationToken));
 
-            if (trip is null)
-                throw new InvalidOperationException("Wycieczka nie istnieje.");
-
-            if (trip.OwnerId != request.CurrentUserId)
-                throw new UnauthorizedAccessException("Tylko właściciel może usunąć wycieczkę.");
+            TripAccessGuard.EnsureOwner(trip, request.CurrentUserId, "Tylko właściciel może usunąć wycieczkę.");
 
             var publication = await _publications.GetBySourceTripIdAsync(trip.Id, cancellationToken);
             publication?.DetachFromDeletedSource();
 
             await _repository.DeleteAsync(request.TripId, cancellationToken);
             await _repository.SaveChangesAsync(cancellationToken);
+
             return Unit.Value;
         }
     }

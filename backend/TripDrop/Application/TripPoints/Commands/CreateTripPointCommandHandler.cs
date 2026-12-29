@@ -1,9 +1,10 @@
 using MediatR;
+using TripDrop.Application.Common;
+using TripDrop.Application.Common.Exceptions;
 using TripDrop.Application.TripPoints.DTOs;
 using TripDrop.Application.Trips;
 using TripDrop.Domain.Entities;
 using TripDrop.Domain.Repositories;
-using TripDrop.Application.Common;
 
 namespace TripDrop.Application.TripPoints.Commands
 {
@@ -25,20 +26,21 @@ namespace TripDrop.Application.TripPoints.Commands
 
         public async Task<TripPointDto> Handle(CreateTripPointCommand request, CancellationToken cancellationToken)
         {
-            var trip = await _tripRepository.GetByIdAsync(request.TripId, cancellationToken);
+            var name = TripRules.NormalizeName(request.Name);
 
-            if (trip is null)
-                throw new InvalidOperationException("Wycieczka nie istnieje.");
+            var validationError = TripRules.ValidatePoint(name, request.DayIndex)
+                ?? TripRules.ValidateCoordinates(request.Latitude, request.Longitude);
+            if (validationError is not null)
+                throw new RequestValidationException(validationError);
 
-            var hasAccess = trip.OwnerId == request.CurrentUserId ||
-                            trip.Participants.Any(p => p.UserId == request.CurrentUserId);
+            var trip = TripAccessGuard.EnsureFound(
+                await _tripRepository.GetByIdAsync(request.TripId, cancellationToken));
 
-            if (!hasAccess)
-                throw new UnauthorizedAccessException("Brak dostępu do tej wycieczki.");
-
+            TripAccessGuard.EnsureMember(trip, request.CurrentUserId);
             TripPlanGuard.EnsurePointsEditable(trip);
 
             var existingPoints = await _tripPointRepository.GetByTripIdAsync(request.TripId, cancellationToken);
+
             var nextPosition = existingPoints
                 .Where(p => p.DayIndex == request.DayIndex)
                 .Select(p => p.Position)
@@ -48,7 +50,7 @@ namespace TripDrop.Application.TripPoints.Commands
             var point = new TripPoint(
                 request.TripId,
                 request.CurrentUserId,
-                request.Name,
+                name,
                 request.Latitude,
                 request.Longitude,
                 request.DayIndex,
@@ -57,12 +59,14 @@ namespace TripDrop.Application.TripPoints.Commands
 
             await _tripPointRepository.AddAsync(point, cancellationToken);
             await _tripPointRepository.SaveChangesAsync(cancellationToken);
+
             await _realtimeNotifier.NotifyTripPointsChangedAsync(request.TripId, cancellationToken);
 
-            var withUser = await _tripPointRepository.GetByIdAsync(point.Id, cancellationToken);
+            var withUser = await _tripPointRepository.GetByIdAsync(point.Id, cancellationToken)
+                ?? throw new NotFoundException(TripPointGuard.PointNotFoundMessage);
 
             return new TripPointDto(
-                withUser!.Id,
+                withUser.Id,
                 withUser.TripId,
                 withUser.UserId,
                 withUser.User?.Username,

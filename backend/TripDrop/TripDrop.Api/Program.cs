@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -97,13 +98,31 @@ namespace TripDrop.Api
                 };
             });
 
-            builder.Services.AddControllers();
+            builder.Services.AddControllers()
+                .ConfigureApiBehaviorOptions(options =>
+                {
+                    options.InvalidModelStateResponseFactory = context =>
+                    {
+                        const string message = "Nieprawidłowe dane żądania.";
+
+                        var problem = new ValidationProblemDetails(context.ModelState)
+                        {
+                            Status = StatusCodes.Status400BadRequest,
+                            Title = "Nieprawidłowe dane",
+                            Detail = message,
+                        };
+                        problem.Extensions["error"] = message;
+                        problem.Extensions["message"] = message;
+
+                        return new BadRequestObjectResult(problem);
+                    };
+                });
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddSwaggerGen(c =>
             {
                 c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
                 {
-                    Description = "Autoryzacja JWT z Supabase. Wpisz: Bearer token",
+                    Description = "Token JWT zwracany przez /api/users/login. Wpisz: Bearer {token}",
                     Name = "Authorization",
                     In = ParameterLocation.Header,
                     Type = SecuritySchemeType.ApiKey,

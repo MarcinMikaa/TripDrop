@@ -52,6 +52,8 @@ namespace TripDrop.Infrastructure.Repositories
         {
             return await _dbContext.Users
                 .Where(u => u.Id != excludeUserId && u.Username.ToLower().Contains(searchTerm.ToLower()))
+                .OrderBy(u => u.Username)
+                .Take(20)
                 .ToListAsync(cancellationToken);
         }
 

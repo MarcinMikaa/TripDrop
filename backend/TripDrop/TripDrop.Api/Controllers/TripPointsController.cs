@@ -2,7 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
-using System.Security.Claims;
+using TripDrop.Api.Infrastructure;
 using TripDrop.Application.TripPoints.Commands;
 using TripDrop.Application.TripPoints.Queries;
 
@@ -17,31 +17,11 @@ namespace TripDrop.Api.Controllers
 
         public TripPointsController(IMediator mediator) => _mediator = mediator;
 
-        private Guid GetCurrentUserId()
-        {
-            var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!Guid.TryParse(claim, out var userId))
-                throw new UnauthorizedAccessException("Nieprawidłowy token.");
-            return userId;
-        }
-
         [HttpGet]
         public async Task<IActionResult> GetByTrip(Guid tripId, CancellationToken cancellationToken)
         {
-            try
-            {
-                var userId = GetCurrentUserId();
-                var points = await _mediator.Send(new GetTripPointsByTripQuery(tripId, userId), cancellationToken);
-                return Ok(points);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return Forbid();
-            }
-            catch (InvalidOperationException ex)
-            {
-                return NotFound(new { Error = ex.Message });
-            }
+            var points = await _mediator.Send(new GetTripPointsByTripQuery(tripId, User.GetUserId()), cancellationToken);
+            return Ok(points);
         }
 
         [HttpGet("nearby")]
@@ -54,53 +34,26 @@ namespace TripDrop.Api.Controllers
             CancellationToken cancellationToken,
             [FromQuery] int limit = 3)
         {
-            try
-            {
-                var userId = GetCurrentUserId();
-                var nearby = await _mediator.Send(
-                    new GetNearbyTripPointsQuery(tripId, userId, lat, lng, excludeId, radius, limit),
-                    cancellationToken);
-                return Ok(nearby);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return Forbid();
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { Error = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return NotFound(new { Error = ex.Message });
-            }
+            var nearby = await _mediator.Send(
+                new GetNearbyTripPointsQuery(tripId, User.GetUserId(), lat, lng, excludeId, radius, limit),
+                cancellationToken);
+            return Ok(nearby);
         }
 
         [HttpPost]
         public async Task<IActionResult> Create(Guid tripId, [FromBody] CreateTripPointDto dto, CancellationToken cancellationToken)
         {
-            try
-            {
-                var userId = GetCurrentUserId();
-                var command = new CreateTripPointCommand(
-                    tripId,
-                    userId,
-                    dto.Name,
-                    dto.Latitude,
-                    dto.Longitude,
-                    dto.DayIndex
-                );
-                var created = await _mediator.Send(command, cancellationToken);
-                return CreatedAtAction(nameof(GetByTrip), new { tripId }, created);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return Forbid();
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { Error = ex.Message });
-            }
+            var command = new CreateTripPointCommand(
+                tripId,
+                User.GetUserId(),
+                dto.Name,
+                dto.Latitude,
+                dto.Longitude,
+                dto.DayIndex
+            );
+
+            var created = await _mediator.Send(command, cancellationToken);
+            return CreatedAtAction(nameof(GetByTrip), new { tripId }, created);
         }
 
         [HttpPut("{pointId:guid}")]
@@ -110,45 +63,22 @@ namespace TripDrop.Api.Controllers
             [FromBody] UpdateTripPointDto dto,
             CancellationToken cancellationToken)
         {
-            try
-            {
-                var userId = GetCurrentUserId();
-                await _mediator.Send(new UpdateTripPointCommand(
-                    pointId,
-                    userId,
-                    dto.Name,
-                    dto.DayIndex,
-                    dto.Position
-                ), cancellationToken);
-                return NoContent();
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return Forbid();
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { Error = ex.Message });
-            }
+            await _mediator.Send(new UpdateTripPointCommand(
+                tripId,
+                pointId,
+                User.GetUserId(),
+                dto.Name,
+                dto.DayIndex,
+                dto.Position
+            ), cancellationToken);
+            return NoContent();
         }
 
         [HttpDelete("{pointId:guid}")]
         public async Task<IActionResult> Delete(Guid tripId, Guid pointId, CancellationToken cancellationToken)
         {
-            try
-            {
-                var userId = GetCurrentUserId();
-                await _mediator.Send(new DeleteTripPointCommand(pointId, userId), cancellationToken);
-                return NoContent();
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return Forbid();
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { Error = ex.Message });
-            }
+            await _mediator.Send(new DeleteTripPointCommand(tripId, pointId, User.GetUserId()), cancellationToken);
+            return NoContent();
         }
     }
 

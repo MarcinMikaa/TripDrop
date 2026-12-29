@@ -1,7 +1,7 @@
 ﻿using MediatR;
-using TripDrop.Domain.Entities;
+using TripDrop.Application.Friendships.DTOs;
 
 namespace TripDrop.Application.Friendships.Queries
 {
-    public record GetFriendsQuery(Guid CurrentUserId) : IRequest<IEnumerable<Friendship>>;
+    public record GetFriendsQuery(Guid CurrentUserId) : IRequest<IEnumerable<UserSummaryDto>>;
 }

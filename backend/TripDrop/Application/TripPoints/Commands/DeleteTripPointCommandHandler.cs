@@ -1,8 +1,7 @@
 using MediatR;
-using TripDrop.Application.Trips;
-using TripDrop.Domain.Entities;
-using TripDrop.Domain.Repositories;
 using TripDrop.Application.Common;
+using TripDrop.Application.Trips;
+using TripDrop.Domain.Repositories;
 
 namespace TripDrop.Application.TripPoints.Commands
 {
@@ -24,29 +23,20 @@ namespace TripDrop.Application.TripPoints.Commands
 
         public async Task<Unit> Handle(DeleteTripPointCommand request, CancellationToken cancellationToken)
         {
-            var point = await _tripPointRepository.GetByIdAsync(request.TripPointId, cancellationToken);
+            var point = TripPointGuard.EnsureFoundInTrip(
+                await _tripPointRepository.GetByIdAsync(request.TripPointId, cancellationToken),
+                request.TripId);
 
-            if (point is null)
-                throw new InvalidOperationException("Pinezka nie istnieje.");
+            var trip = TripAccessGuard.EnsureFound(
+                await _tripRepository.GetByIdAsync(point.TripId, cancellationToken));
 
-            var trip = await _tripRepository.GetByIdAsync(point.TripId, cancellationToken);
-
-            if (trip is null)
-                throw new InvalidOperationException("Wycieczka nie istnieje.");
-
-            var hasAccess = trip.OwnerId == request.CurrentUserId ||
-                            trip.Participants.Any(p => p.UserId == request.CurrentUserId);
-
-            if (!hasAccess)
-                throw new UnauthorizedAccessException("Brak dostępu do tej wycieczki.");
-
+            TripAccessGuard.EnsureMember(trip, request.CurrentUserId);
             TripPlanGuard.EnsurePointsEditable(trip);
 
-            var tripId = point.TripId;
-
-            await _tripPointRepository.DeleteAsync(request.TripPointId, cancellationToken);
+            await _tripPointRepository.DeleteAsync(point.Id, cancellationToken);
             await _tripPointRepository.SaveChangesAsync(cancellationToken);
-            await _realtimeNotifier.NotifyTripPointsChangedAsync(tripId, cancellationToken);
+
+            await _realtimeNotifier.NotifyTripPointsChangedAsync(point.TripId, cancellationToken);
 
             return Unit.Value;
         }

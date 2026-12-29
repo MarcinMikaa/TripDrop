@@ -24,10 +24,10 @@ namespace TripDrop.Api.Infrastructure
             {
                 RequestValidationException => (StatusCodes.Status400BadRequest, "Nieprawidłowe dane"),
                 AuthenticationFailedException => (StatusCodes.Status401Unauthorized, "Brak uwierzytelnienia"),
-                UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Brak uprawnień"),
                 ForbiddenAccessException => (StatusCodes.Status403Forbidden, "Brak uprawnień"),
                 NotFoundException => (StatusCodes.Status404NotFound, "Nie znaleziono"),
                 ConflictException => (StatusCodes.Status409Conflict, "Konflikt stanu"),
+                GoneException => (StatusCodes.Status410Gone, "Zasób wycofany"),
                 OperationCanceledException when httpContext.RequestAborted.IsCancellationRequested
                     => (499, "Żądanie przerwane"),
                 _ => (StatusCodes.Status500InternalServerError, "Błąd serwera"),

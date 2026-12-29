@@ -1,7 +1,8 @@
 using MediatR;
+using TripDrop.Application.Common;
+using TripDrop.Application.Common.Exceptions;
 using TripDrop.Application.Trips;
 using TripDrop.Domain.Repositories;
-using TripDrop.Application.Common;
 
 namespace TripDrop.Application.TripPoints.Commands
 {
@@ -23,26 +24,27 @@ namespace TripDrop.Application.TripPoints.Commands
 
         public async Task<Unit> Handle(UpdateTripPointCommand request, CancellationToken cancellationToken)
         {
-            var point = await _tripPointRepository.GetByIdAsync(request.TripPointId, cancellationToken);
+            var name = TripRules.NormalizeName(request.Name);
 
-            if (point is null)
-                throw new InvalidOperationException("Pinezka nie istnieje.");
+            var validationError = TripRules.ValidatePoint(name, request.DayIndex);
+            if (validationError is null && request.Position < 0)
+                validationError = "Nieprawidłowa pozycja punktu.";
+            if (validationError is not null)
+                throw new RequestValidationException(validationError);
 
-            var trip = await _tripRepository.GetByIdAsync(point.TripId, cancellationToken);
+            var point = TripPointGuard.EnsureFoundInTrip(
+                await _tripPointRepository.GetByIdAsync(request.TripPointId, cancellationToken),
+                request.TripId);
 
-            if (trip is null)
-                throw new InvalidOperationException("Wycieczka nie istnieje.");
+            var trip = TripAccessGuard.EnsureFound(
+                await _tripRepository.GetByIdAsync(point.TripId, cancellationToken));
 
-            var hasAccess = trip.OwnerId == request.CurrentUserId ||
-                            trip.Participants.Any(p => p.UserId == request.CurrentUserId);
-
-            if (!hasAccess)
-                throw new UnauthorizedAccessException("Brak dostępu do tej wycieczki.");
-
+            TripAccessGuard.EnsureMember(trip, request.CurrentUserId);
             TripPlanGuard.EnsurePointsEditable(trip);
 
-            point.Update(request.Name, request.DayIndex, request.Position);
+            point.Update(name, request.DayIndex, request.Position);
             await _tripPointRepository.SaveChangesAsync(cancellationToken);
+
             await _realtimeNotifier.NotifyTripPointsChangedAsync(point.TripId, cancellationToken);
 
             return Unit.Value;

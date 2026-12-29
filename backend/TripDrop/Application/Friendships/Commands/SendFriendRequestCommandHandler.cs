@@ -1,7 +1,8 @@
 ﻿using MediatR;
+using TripDrop.Application.Common;
+using TripDrop.Application.Common.Exceptions;
 using TripDrop.Domain.Entities;
 using TripDrop.Domain.Repositories;
-using TripDrop.Application.Common;
 
 namespace TripDrop.Application.Friendships.Commands
 {
@@ -23,22 +24,26 @@ namespace TripDrop.Application.Friendships.Commands
 
         public async Task<Guid> Handle(SendFriendRequestCommand request, CancellationToken cancellationToken)
         {
+            if (request.AddresseeId == Guid.Empty)
+                throw new RequestValidationException("Nie wskazano użytkownika.");
+
             if (request.RequesterId == request.AddresseeId)
-                throw new InvalidOperationException("Nie możesz wysłać zaproszenia do samego siebie.");
+                throw new RequestValidationException("Nie możesz wysłać zaproszenia do samego siebie.");
 
             var addressee = await _userRepository.GetByIdAsync(request.AddresseeId, cancellationToken);
             if (addressee is null)
-                throw new InvalidOperationException("Użytkownik nie istnieje.");
+                throw new NotFoundException("Użytkownik nie istnieje.");
 
             var existing = await _friendshipRepository.GetBetweenUserAsync(
                 request.RequesterId, request.AddresseeId, cancellationToken);
 
             if (existing is not null)
-                throw new InvalidOperationException("Zaproszenie już istnieje lub jesteście już znajomymi.");
+                throw new ConflictException("Zaproszenie już istnieje lub jesteście już znajomymi.");
 
             var friendship = new Friendship(request.RequesterId, request.AddresseeId);
             await _friendshipRepository.AddAsync(friendship, cancellationToken);
             await _friendshipRepository.SaveChangesAsync(cancellationToken);
+
             await _realtimeNotifier.NotifyFriendRequestsChangedAsync(request.AddresseeId, cancellationToken);
 
             return friendship.Id;

@@ -1,4 +1,6 @@
 using MediatR;
+using TripDrop.Application.Common.Exceptions;
+using TripDrop.Application.Trips;
 using TripDrop.Application.TripPoints.DTOs;
 using TripDrop.Domain.Repositories;
 
@@ -24,21 +26,15 @@ namespace TripDrop.Application.TripPoints.Queries
         {
             if (!double.IsFinite(request.Latitude) || !double.IsFinite(request.Longitude) ||
                 request.Latitude is < -90 or > 90 || request.Longitude is < -180 or > 180)
-                throw new ArgumentOutOfRangeException(nameof(request), "Nieprawidłowe współrzędne.");
+                throw new RequestValidationException("Nieprawidłowe współrzędne.");
 
             if (request.RadiusMeters is <= 0 or > MaxRadiusMeters)
-                throw new ArgumentOutOfRangeException(nameof(request), "Nieprawidłowy promień wyszukiwania.");
+                throw new RequestValidationException("Nieprawidłowy promień wyszukiwania.");
 
-            var trip = await _tripRepository.GetByIdAsync(request.TripId, cancellationToken);
+            var trip = TripAccessGuard.EnsureFound(
+                await _tripRepository.GetByIdAsync(request.TripId, cancellationToken));
 
-            if (trip is null)
-                throw new InvalidOperationException("Wycieczka nie istnieje.");
-
-            var hasAccess = trip.OwnerId == request.CurrentUserId ||
-                            trip.Participants.Any(p => p.UserId == request.CurrentUserId);
-
-            if (!hasAccess)
-                throw new UnauthorizedAccessException("Brak dostępu do tej wycieczki.");
+            TripAccessGuard.EnsureMember(trip, request.CurrentUserId);
 
             var nearby = await _tripPointRepository.GetNearestAsync(
                 request.TripId,

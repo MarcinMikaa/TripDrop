@@ -1,10 +1,10 @@
 ﻿using MediatR;
-using TripDrop.Domain.Entities;
+using TripDrop.Application.Friendships.DTOs;
 using TripDrop.Domain.Repositories;
 
 namespace TripDrop.Application.Friendships.Queries
 {
-    public class GetPendingRequestsQueryHandler : IRequestHandler<GetPendingRequestsQuery, IEnumerable<Friendship>>
+    public class GetPendingRequestsQueryHandler : IRequestHandler<GetPendingRequestsQuery, IEnumerable<PendingFriendRequestDto>>
     {
         private readonly IFriendshipRepository _friendshipRepository;
 
@@ -13,9 +13,18 @@ namespace TripDrop.Application.Friendships.Queries
             _friendshipRepository = friendshipRepository;
         }
 
-        public async Task<IEnumerable<Friendship>> Handle(GetPendingRequestsQuery request, CancellationToken cancellationToken)
+        public async Task<IEnumerable<PendingFriendRequestDto>> Handle(GetPendingRequestsQuery request, CancellationToken cancellationToken)
         {
-            return await _friendshipRepository.GetPendingForUserAsync(request.CurrentUserId, cancellationToken);
+            var pending = await _friendshipRepository.GetPendingForUserAsync(request.CurrentUserId, cancellationToken);
+
+            return pending
+                .Where(f => f.Requester is not null)
+                .OrderByDescending(f => f.CreatedAt)
+                .Select(f => new PendingFriendRequestDto(
+                    f.Id,
+                    new UserSummaryDto(f.Requester.Id, f.Requester.Username),
+                    f.CreatedAt))
+                .ToList();
         }
     }
 }

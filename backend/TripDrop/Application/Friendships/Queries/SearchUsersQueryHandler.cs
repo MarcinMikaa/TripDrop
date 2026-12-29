@@ -1,11 +1,16 @@
 ﻿using MediatR;
-using TripDrop.Domain.Entities;
+using TripDrop.Application.Common.Exceptions;
+using TripDrop.Application.Friendships.DTOs;
+using TripDrop.Application.Users;
 using TripDrop.Domain.Repositories;
 
 namespace TripDrop.Application.Friendships.Queries
 {
-    public class SearchUsersQueryHandler : IRequestHandler<SearchUsersQuery, IEnumerable<User>>
+    public class SearchUsersQueryHandler : IRequestHandler<SearchUsersQuery, IEnumerable<UserSummaryDto>>
     {
+        private const int MinTermLength = 3;
+        private const int MaxTermLength = UserRules.UsernameMaxLength;
+
         private readonly IUserRepository _userRepository;
 
         public SearchUsersQueryHandler(IUserRepository userRepository)
@@ -13,13 +18,19 @@ namespace TripDrop.Application.Friendships.Queries
             _userRepository = userRepository;
         }
 
-        public async Task<IEnumerable<User>> Handle(SearchUsersQuery request, CancellationToken cancellationToken)
+        public async Task<IEnumerable<UserSummaryDto>> Handle(SearchUsersQuery request, CancellationToken cancellationToken)
         {
-            if (request.SearchTerm.Trim().Length < 3)
-                return Enumerable.Empty<User>();
+            var term = request.SearchTerm?.Trim() ?? string.Empty;
 
-            return await _userRepository.SearchByUsernameAsync(
-                request.SearchTerm.Trim(), request.CurrentUserId, cancellationToken);
+            if (term.Length < MinTermLength)
+                throw new RequestValidationException($"Wyszukiwana fraza musi mieć minimum {MinTermLength} znaki.");
+
+            if (term.Length > MaxTermLength)
+                throw new RequestValidationException($"Wyszukiwana fraza może mieć najwyżej {MaxTermLength} znaków.");
+
+            var users = await _userRepository.SearchByUsernameAsync(term, request.CurrentUserId, cancellationToken);
+
+            return users.Select(u => new UserSummaryDto(u.Id, u.Username)).ToList();
         }
     }
 }
