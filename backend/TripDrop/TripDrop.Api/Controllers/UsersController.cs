@@ -38,26 +38,35 @@ namespace TripDrop.Api.Controllers
 
         [AllowAnonymous]
         [HttpPost("login")]
-        public async Task<IActionResult> Login([FromBody] LoginUserQuery query)
+        public async Task<IActionResult> Login([FromBody] LoginUserQuery query, CancellationToken cancellationToken)
         {
-            try
+            var result = await _mediator.Send(query, cancellationToken);
+
+            return Ok(new
             {
-                var result = await _mediator.Send(query);
-                return Ok(new
+                token = result.Token,
+                supabaseToken = result.SupabaseToken,
+                supabaseRefreshToken = result.SupabaseRefreshToken,
+                supabaseExpiresAt = result.SupabaseExpiresAt,
+                user = new
                 {
-                    token = result.Token,
-                    supabaseToken = result.SupabaseToken,
-                    user = new
-                    {
-                        id = result.UserId,
-                        username = result.Username
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                return Unauthorized(new { Error = ex.Message });
-            }
+                    id = result.UserId,
+                    username = result.Username
+                }
+            });
+        }
+
+        [Authorize]
+        [HttpPost("realtime-token")]
+        public async Task<IActionResult> RefreshRealtimeToken([FromBody] RefreshRealtimeTokenDto dto, CancellationToken cancellationToken)
+        {
+            var result = await _mediator.Send(
+                new RefreshRealtimeTokenCommand(User.GetUserId(), dto.RefreshToken),
+                cancellationToken);
+
+            return Ok(result);
         }
     }
+
+    public record RefreshRealtimeTokenDto(string? RefreshToken);
 }

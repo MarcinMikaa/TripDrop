@@ -6,6 +6,7 @@ using Microsoft.OpenApi.Models;
 using TripDrop.Api.Infrastructure;
 using TripDrop.Application.Common;
 using TripDrop.Domain.Repositories;
+using TripDrop.Infrastructure.Auth;
 using TripDrop.Infrastructure.Persistence;
 using TripDrop.Infrastructure.Realtime;
 using TripDrop.Infrastructure.Repositories;
@@ -35,6 +36,7 @@ namespace TripDrop.Api
             builder.Services.AddScoped<IFriendshipRepository, FriendshipRepository>();
             builder.Services.AddScoped<ITripPointRepository, TripPointRepository>();
             builder.Services.AddHttpClient<IRealtimeNotifier, RealtimeNotifier>();
+            builder.Services.AddHttpClient<ISupabaseSessionService, SupabaseSessionService>();
             builder.Services.AddScoped<IPublishedTripRepository, PublishedTripRepository>();
             builder.Services.AddProblemDetails();
             builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -72,7 +74,8 @@ namespace TripDrop.Api
             builder.Services.AddScoped<Supabase.Client>(_ =>
                 new Supabase.Client(supabaseUrl!, supabaseKey!, new Supabase.SupabaseOptions
                 {
-                    AutoConnectRealtime = true
+                    AutoConnectRealtime = false,
+                    AutoRefreshToken = false
                 }));
 
             var jwtSettings = builder.Configuration.GetSection("Jwt");

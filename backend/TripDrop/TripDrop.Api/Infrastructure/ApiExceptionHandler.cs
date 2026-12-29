@@ -23,6 +23,7 @@ namespace TripDrop.Api.Infrastructure
             var (status, title) = exception switch
             {
                 RequestValidationException => (StatusCodes.Status400BadRequest, "Nieprawidłowe dane"),
+                AuthenticationFailedException => (StatusCodes.Status401Unauthorized, "Brak uwierzytelnienia"),
                 UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Brak uprawnień"),
                 ForbiddenAccessException => (StatusCodes.Status403Forbidden, "Brak uprawnień"),
                 NotFoundException => (StatusCodes.Status404NotFound, "Nie znaleziono"),
