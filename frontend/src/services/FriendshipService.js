@@ -1,67 +1,55 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5206';
-
-const getHeaders = () => ({
-  'Content-Type': 'application/json',
-  Authorization: `Bearer ${localStorage.getItem('jwt_token')}`,
-});
+import apiClient, { toApiError } from './apiClient';
 
 export const friendshipService = {
   searchUsers: async (term) => {
-    const res = await fetch(`${API_BASE}/api/friendships/search?term=${encodeURIComponent(term)}`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error('Błąd wyszukiwania.');
-    return res.json();
+    try {
+      const res = await apiClient.get('/friendships/search', { params: { term } });
+      return res.data;
+    } catch (err) {
+      throw toApiError(err, 'Nie udało się wyszukać użytkowników.');
+    }
   },
 
   getPending: async () => {
-    const res = await fetch(`${API_BASE}/api/friendships/pending`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error('Błąd pobierania zaproszeń.');
-    return res.json();
+    try {
+      const res = await apiClient.get('/friendships/pending');
+      return res.data;
+    } catch (err) {
+      throw toApiError(err, 'Nie udało się pobrać zaproszeń.');
+    }
   },
 
   getFriends: async () => {
-    const res = await fetch(`${API_BASE}/api/friendships`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error('Błąd pobierania znajomych.');
-    return res.json();
+    try {
+      const res = await apiClient.get('/friendships');
+      return res.data;
+    } catch (err) {
+      throw toApiError(err, 'Nie udało się pobrać znajomych.');
+    }
   },
 
   sendInvite: async (addresseeId) => {
-    const res = await fetch(`${API_BASE}/api/friendships/invite`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ addresseeId }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.Error || 'Błąd wysyłania zaproszenia.');
+    try {
+      const res = await apiClient.post('/friendships/invite', { addresseeId });
+      return res.data;
+    } catch (err) {
+      throw toApiError(err, 'Nie udało się wysłać zaproszenia.');
     }
-    return res.json();
   },
 
   accept: async (friendshipId) => {
-    const res = await fetch(`${API_BASE}/api/friendships/${friendshipId}/accept`, {
-      method: 'POST',
-      headers: getHeaders(),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.Error || 'Błąd akceptacji zaproszenia.');
+    try {
+      await apiClient.post(`/friendships/${friendshipId}/accept`);
+    } catch (err) {
+      throw toApiError(err, 'Nie udało się zaakceptować zaproszenia.');
     }
   },
 
   reject: async (friendshipId) => {
-    const res = await fetch(`${API_BASE}/api/friendships/${friendshipId}/reject`, {
-      method: 'POST',
-      headers: getHeaders(),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.Error || 'Błąd odrzucenia zaproszenia.');
+    try {
+      await apiClient.post(`/friendships/${friendshipId}/reject`);
+    } catch (err) {
+      throw toApiError(err, 'Nie udało się odrzucić zaproszenia.');
     }
   },
 };
