@@ -1,42 +1,41 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5206';
-
-const readError = async (res, fallback) => {
-  const body = await res.json().catch(() => ({}));
-  return new Error(body.error || body.Error || body.message || fallback);
-};
+import apiClient, { toApiError } from './apiClient';
 
 export const authService = {
   register: async (email, username, password) => {
-    const res = await fetch(`${API_BASE}/api/users/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, username, password }),
-    });
-
-    if (!res.ok) throw await readError(res, `Błąd rejestracji: ${res.status}`);
-    return res.json().catch(() => ({}));
+    try {
+      const res = await apiClient.post('/users/register', { email, username, password });
+      return res.data ?? {};
+    } catch (err) {
+      throw toApiError(err, 'Nie udało się założyć konta.');
+    }
   },
 
   login: async (email, password) => {
-    const res = await fetch(`${API_BASE}/api/users/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
+    try {
+      const res = await apiClient.post('/users/login', { email, password });
+      return res.data;
+    } catch (err) {
+      throw toApiError(err, 'Nieprawidłowy e-mail lub hasło.');
+    }
+  },
 
-    if (!res.ok) throw await readError(res, 'Nieprawidłowy e-mail lub hasło.');
-    return res.json();
+  refreshRealtimeToken: async (refreshToken) => {
+    try {
+      const res = await apiClient.post('/users/realtime-token', { refreshToken });
+      return res.data;
+    } catch (err) {
+      throw toApiError(err, 'Nie udało się odświeżyć połączenia na żywo.');
+    }
   },
 
   checkUsername: async (username, { signal } = {}) => {
-    const res = await fetch(`${API_BASE}/api/users/username-available?username=${encodeURIComponent(username)}`, {
-      signal,
-    });
-
-    if (!res.ok) return null;
-    const data = await res.json().catch(() => null);
-    return typeof data?.available === 'boolean' ? data.available : null;
+    try {
+      const res = await apiClient.get('/users/username-available', { params: { username }, signal });
+      return typeof res.data?.available === 'boolean' ? res.data.available : null;
+    } catch (err) {
+      const apiError = toApiError(err, '');
+      if (apiError.canceled) throw apiError;
+      return null;
+    }
   },
-
-  logout: () => {},
 };

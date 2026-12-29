@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { supabase, setSupabaseAuth } from '../services/supabaseClient';
+import { supabase } from '../services/supabaseClient';
 
 const CURSOR_THROTTLE_MS = 80;
 
@@ -14,11 +14,9 @@ export const useTripPresence = (tripId, currentUser) => {
   useEffect(() => {
     if (!tripId || !currentUser?.id) return;
 
-    const token = localStorage.getItem('supabase_token');
-    if (token) setSupabaseAuth(token);
-
     const channel = supabase.channel(`collab:trip:${tripId}`, {
       config: {
+        private: true,
         presence: { key: currentUser.id },
         broadcast: { self: false },
       },
@@ -45,9 +43,17 @@ export const useTripPresence = (tripId, currentUser) => {
           [payload.userId]: { username: payload.username, lat: payload.lat, lng: payload.lng },
         }));
       })
-      .subscribe(async (status) => {
+      .subscribe(async (status, err) => {
+        if (status === 'CHANNEL_ERROR') {
+          console.warn(`Kanał collab:trip:${tripId} odrzucony.`, err);
+          return;
+        }
         if (status === 'SUBSCRIBED') {
-          await channel.track({ username: currentUser.username });
+          try {
+            await channel.track({ username: currentUser.username });
+          } catch (trackErr) {
+            console.warn('Nie udało się zgłosić obecności.', trackErr);
+          }
         }
       });
 
@@ -80,7 +86,6 @@ export const useTripPresence = (tripId, currentUser) => {
   );
 
   const clearCursor = useCallback(() => {
-    console.log('CLEAR CURSOR');
     lastPosRef.current = { lat: null, lng: null };
     lastSentRef.current = 0;
 

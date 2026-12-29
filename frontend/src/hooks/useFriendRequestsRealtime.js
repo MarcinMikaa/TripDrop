@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { supabase, setSupabaseAuth } from '../services/supabaseClient';
+import { supabase } from '../services/supabaseClient';
 
 export const useFriendRequestsRealtime = (userId, onChange) => {
   const onChangeRef = useRef(onChange);
@@ -11,15 +11,14 @@ export const useFriendRequestsRealtime = (userId, onChange) => {
   useEffect(() => {
     if (!userId) return;
 
-    const token = localStorage.getItem('supabase_token');
-    if (token) setSupabaseAuth(token);
-
     const channel = supabase
-      .channel(`user:${userId}`)
+      .channel(`user:${userId}`, { config: { private: true } })
       .on('broadcast', { event: 'friend_requests_changed' }, () => {
-        onChangeRef.current();
+        onChangeRef.current?.();
       })
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR') console.warn(`Kanał user:${userId} odrzucony.`, err);
+      });
 
     return () => {
       supabase.removeChannel(channel);
